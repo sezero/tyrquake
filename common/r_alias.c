@@ -235,7 +235,7 @@ R_AliasCheckBBox(entity_t *entity, const aliashdr_t *aliashdr)
 
     minz = 9999;
     for (int i = 0; i < 8; i++) {
-	R_AliasTransformVector(&basepts[i][0], &viewaux[i].fv[0]);
+	R_AliasTransformVector(basepts[i], viewaux[i].fv);
 
 	if (viewaux[i].fv[2] < ALIAS_Z_CLIP_PLANE) {
 	    // we must clip points that are closer than the near clip plane

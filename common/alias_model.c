@@ -141,7 +141,7 @@ Mod_LoadAliasFrames(aliashdr_t *aliashdr, void *buffer,
  * Calculate the model bounding box from the pose data
  */
 static void
-Mod_CalculateAliasModelBounds(model_t *model, const aliashdr_t *aliashdr)
+Mod_CalculateAliasModelBounds(model_t *model, aliashdr_t *aliashdr)
 {
     vec3_t v, mins, maxs;
     float radius, xy_radius, dist;
@@ -152,7 +152,7 @@ Mod_CalculateAliasModelBounds(model_t *model, const aliashdr_t *aliashdr)
     mins[0] = mins[1] = mins[2] = FLT_MAX;
     maxs[0] = maxs[1] = maxs[2] = -FLT_MAX;
 
-    numverts = aliashdr->numposes *  aliashdr->numverts;
+    numverts = aliashdr->numposes * aliashdr->numverts;
     pv = (const trivertx_t *)((const byte *)aliashdr + aliashdr->posedata);
     for (i = 0; i < numverts; i++, pv++) {
 	for (j = 0; j < 3; j++) {
@@ -170,6 +170,51 @@ Mod_CalculateAliasModelBounds(model_t *model, const aliashdr_t *aliashdr)
     VectorCopy(maxs, model->maxs);
     model->xy_radius = sqrtf(xy_radius);
     model->radius = sqrtf(radius);
+
+#ifndef GLQUAKE
+    /*
+     * Models can have verticies that are not referenced by any triangle.  Because these could
+     * contain garbage data, we want to skip looking at them when calculating a bounding box for the
+     * model frames.
+     *
+     * TODO: use a bitvector here (share code with leafbits_t?)
+     */
+    uint8_t *vertex_used = alloca(aliashdr->numverts * sizeof(uint8_t));
+    memset(vertex_used, 0, aliashdr->numverts * sizeof(uint8_t));
+    const mtriangle_t *triangles = (mtriangle_t *)((byte *)aliashdr + SW_Aliashdr(aliashdr)->triangles);
+    const int numtris = aliashdr->numtris;
+    for (i = 0; i < numtris; i++) {
+        vertex_used[triangles[i].vertindex[0]] = 1;
+        vertex_used[triangles[i].vertindex[1]] = 1;
+        vertex_used[triangles[i].vertindex[2]] = 1;
+    }
+
+    /*
+     * Re-calculate the bounding box for each frame.  It's common to see models that just have a
+     * bounding box (0, 0, 0) -> (255, 255, 255), which can be quite inefficient for the software
+     * renderer.  Sometimes the pre-computed bounding boxes are just plain wrong, which can cause
+     * crashes if it is not big enough to contain all the vertices.
+     */
+    for (int framenum = 0; framenum < aliashdr->numframes; framenum++) {
+        maliasframedesc_t *frame = &aliashdr->frames[framenum];
+        pv = (const trivertx_t *)((const byte *)aliashdr + aliashdr->posedata);
+        pv += frame->firstpose * aliashdr->numverts;
+        numverts = frame->numposes * aliashdr->numverts;
+
+        trivertx_t bboxmin = { .v = { 255, 255, 255 } };
+        trivertx_t bboxmax = { .v = {   0,   0,   0 } };
+        for (i = 0; i < numverts; i++, pv++) {
+            if (!vertex_used[i])
+                continue;
+            for (j = 0; j < 3; j++) {
+                bboxmin.v[j] = qmin(bboxmin.v[j], pv->v[j]);
+                bboxmax.v[j] = qmax(bboxmax.v[j], pv->v[j]);
+            }
+        }
+        frame->bboxmin = bboxmin;
+        frame->bboxmax = bboxmax;
+    }
+#endif
 }
 
 /*
@@ -485,11 +530,11 @@ Mod_LoadAliasModel(const alias_loader_t *loader, model_t *model, void *buffer, s
     buffer = Mod_LoadAliasTriangles(aliashdr, buffer, &meshdata, model);
     buffer = Mod_LoadAliasFrames(aliashdr, buffer, &posedata);
 
-    /* Fill in the bounds used for frustum culling */
-    Mod_CalculateAliasModelBounds(model, aliashdr);
-
     /* Get the driver to save the mesh data (must be after skins, for texcoords!) */
     loader->LoadMeshData(model, aliashdr, &meshdata, &posedata);
+
+    /* Fill in the bounds used for frustum culling */
+    Mod_CalculateAliasModelBounds(model, aliashdr);
 
     /* move the complete, relocatable alias model to the cache */
     end = Hunk_LowMark();
