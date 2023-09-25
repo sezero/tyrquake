@@ -178,7 +178,7 @@ R_AliasGetBBox(const entity_t *entity, const aliashdr_t *aliashdr, vec3_t mins, 
 {
     if (!r_lerpmodels.value || entity->lerp.frame.previous == entity->lerp.frame.current) {
         /* Trivial no interpolation case, just promoting to floats */
-        const maliasframedesc_t *frame = &aliashdr->frames[entity->frame];
+        const maliasframedesc_t *frame = &aliashdr->frames[entity->lerp.frame.current];
         for (int i = 0; i < 3; i++) {
             mins[i] = frame->bboxmin.v[i];
             maxs[i] = frame->bboxmax.v[i];
