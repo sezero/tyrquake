@@ -115,6 +115,14 @@ VID_X11_SetWindowName(const char *name)
     Z_Free(mainzone, temp_name);
 }
 
+int
+VID_X11_ModeRefresh(const XF86VidModeModeInfo *xmode)
+{
+    uint64_t denom = (uint64_t)xmode->htotal * xmode->vtotal;
+
+    return denom ? (int)((1000ULL * xmode->dotclock + denom / 2) / denom) : 0;
+}
+
 void
 VID_InitModeList(void)
 {
@@ -170,7 +178,7 @@ VID_InitModeList(void)
         mode->resolution.width = mode->width / scale;
         mode->resolution.height = mode->height / scale;
 	mode->bpp = x_visinfo->depth;
-	mode->refresh = 1000 * xmode->dotclock / xmode->htotal / xmode->vtotal;
+	mode->refresh = VID_X11_ModeRefresh(xmode);
 	vid_nummodes++;
 	mode++;
     }

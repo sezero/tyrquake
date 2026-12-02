@@ -22,11 +22,13 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #define VID_X11_H
 
 #include <X11/Xlib.h>
+#include <X11/extensions/xf86vmode.h>
 
 extern XVisualInfo *x_visinfo;
 
 void VID_X11_SetIcon();
 void VID_X11_SetWindowName(const char *name);
 void VID_InitModeList();
+int VID_X11_ModeRefresh(const XF86VidModeModeInfo *xmode);
 
 #endif /* VID_X11_H */

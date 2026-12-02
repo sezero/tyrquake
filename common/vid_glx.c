@@ -442,7 +442,7 @@ VID_SetMode(const qvidmode_t *mode, const byte *palette)
 	for (i = 0; i < numxmodes; i++, xmode++) {
 	    if (xmode->hdisplay != mode->width || xmode->vdisplay != mode->height)
 		continue;
-	    refresh = 1000 * xmode->dotclock / xmode->htotal / xmode->vtotal;
+	    refresh = VID_X11_ModeRefresh(xmode);
 	    if (refresh == mode->refresh)
 		break;
 	}
