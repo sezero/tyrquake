@@ -170,13 +170,11 @@ Z_CheckHeap(memzone_t *zone)
 
 
 static void *
-Z_TagMalloc(memzone_t *zone, int size, int tag)
+Z_TagMalloc(memzone_t *zone, int size, const void* old_data, int old_size)
 {
     int extra;
     memblock_t *start, *rover, *new, *base;
-
-    if (!tag)
-	Sys_Error("%s: tried to use a 0 tag", __func__);
+    int user_size = size;
 
     /*
      * Scan through the block list looking for the first free block of
@@ -202,6 +200,9 @@ Z_TagMalloc(memzone_t *zone, int size, int tag)
     } while (base->tag || base->size < size);
 
     /* found a block big enough */
+    if (old_data && old_size && old_data != (base + 1))
+        memmove(base + 1, old_data, qmin(user_size, old_size));
+
     extra = base->size - size;
     if (extra > MINFRAGMENT) {
 	/* there will be a free fragment after the allocated block */
@@ -216,7 +217,7 @@ Z_TagMalloc(memzone_t *zone, int size, int tag)
 	base->size = size;
     }
 
-    base->tag = tag;		   /* no longer a free block */
+    base->tag = 1;		   /* no longer a free block */
 
     /*
      * If we just allocated the first available block, the next
@@ -242,7 +243,7 @@ Z_Malloc(memzone_t *zone, int size)
     void *buf;
 
     Z_CheckHeap(zone);		/* DEBUG */
-    buf = Z_TagMalloc(zone, size, 1);
+    buf = Z_TagMalloc(zone, size, NULL, 0);
     if (!buf)
 	Sys_Error("%s: failed on allocation of %i bytes", __func__, size);
     memset(buf, 0, size);
@@ -275,11 +276,9 @@ Z_Realloc(memzone_t *zone, const void *ptr, int size)
     orig_size -= sizeof(memblock_t);
 
     Z_Free(zone, ptr);
-    ret = Z_TagMalloc(zone, size, 1);
+    ret = Z_TagMalloc(zone, size, ptr, orig_size);
     if (!ret)
 	Sys_Error("%s: failed on allocation of %i bytes", __func__, size);
-    if (ret != ptr)
-	memmove(ret, ptr, qmin(orig_size, size));
     if (size > orig_size)
 	memset((byte *)ret + orig_size, 0, size - orig_size);
     return ret;
